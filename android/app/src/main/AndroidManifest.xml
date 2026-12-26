@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <supports-screens android:smallScreens="true" android:normalScreens="true" android:largeScreens="true"
+                    android:xlargeScreens="true" android:anyDensity="true"/>
+  <!-- The keyboard on USB (or Bluetooth MIDI); its sound through USB audio or
+       an audio interface. -->
+  <uses-feature android:name="android.software.midi" android:required="false"/>
+  <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
+
+  <application android:label="Manwel Sampler" android:name="com.rmsl.juce.JuceApp"
+               android:icon="@drawable/icon" android:theme="@style/ManwelSampler"
+               android:hardwareAccelerated="false">
+    <activity android:name="android.app.Activity"
+              android:configChanges="keyboard|keyboardHidden|orientation|screenSize|navigation|smallestScreenSize|screenLayout|uiMode"
+              android:launchMode="singleTask" android:hardwareAccelerated="true" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

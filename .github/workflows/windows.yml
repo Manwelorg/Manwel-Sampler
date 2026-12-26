@@ -1,0 +1,61 @@
+name: Windows
+
+# Builds Manwel Sampler for Windows and puts its setup program and portable
+# zip on the "Latest build" release page. Free on a public repository.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ninja
+        run: choco install ninja --no-progress -y
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --target ManwelSampler
+      - name: Setup program and portable zip
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis --no-progress -y }
+          $env:PATH = "$nsis;$env:PATH"
+          $cpack = Join-Path (Split-Path (Get-Command cmake).Source) "cpack.exe"
+          Push-Location build
+          & $cpack -G NSIS
+          if ($LASTEXITCODE -ne 0) { Get-Content _CPack_Packages/*/NSIS/NSISOutput.log -EA SilentlyContinue | Select-Object -Last 40; throw "cpack failed" }
+          Pop-Location
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/manwel-sampler-windows-setup.exe dist/
+          $exe = Get-ChildItem -Recurse build -Filter "Manwel Sampler.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force "portable/Manwel Sampler" | Out-Null
+          Copy-Item $exe.FullName "portable/Manwel Sampler/"
+          Copy-Item README.md "portable/Manwel Sampler/README.txt"
+          Copy-Item LICENSE "portable/Manwel Sampler/LICENSE.txt"
+          Compress-Archive -Path "portable/Manwel Sampler" -DestinationPath dist/manwel-sampler-windows-portable.zip
+          Get-ChildItem dist | Format-Table Name, Length
+      - name: Publish on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Manwel Sampler (latest build)
+          make_latest: true
+          body: |
+            Manwel Sampler: records your own keyboard's voices into a SoundFont (.sf2).
+            Windows: manwel-sampler-windows-setup.exe installs it; the portable zip runs from any folder.
+            Android: manwel-sampler-android.apk.
+          files: dist/*
