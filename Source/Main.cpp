@@ -328,6 +328,7 @@ private:
 };
 
 juce::File deviceStateFile() { return ms::homeFolder().getChildFile("devices.xml"); }
+juce::File windowStateFile() { return ms::homeFolder().getChildFile("window.txt"); }
 
 class Window : public juce::DocumentWindow {
 public:
@@ -339,12 +340,27 @@ public:
 #if JUCE_ANDROID || JUCE_IOS
     setFullScreen(true);
 #else
-    setResizable(true, true);
-    centreWithSize(getWidth(), getHeight());
+    // Fit the screen it opens on (Windows' display scaling makes screens
+    // shorter than they look), so the title bar with minimise, maximise and
+    // close is always in view; the contents scroll in a smaller window.
+    setResizable(true, false);
+    setResizeLimits(520, 420, 16384, 16384);
+    const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    const int w = juce::jmin(1100, area.getWidth() - 40), h = juce::jmin(860, area.getHeight() - 80);
+    centreWithSize(w, h);
+    const auto lastPlace = windowStateFile().loadFileAsString();
+    if (lastPlace.isNotEmpty() && restoreWindowStateFromString(lastPlace)) {
+      // a window last left on a screen that is gone, or larger than this one
+      const bool onScreen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(getBounds()) != nullptr;
+      if (!onScreen || getHeight() > area.getHeight() || getY() < area.getY()) centreWithSize(w, h);
+    }
 #endif
     setVisible(true);
   }
   ~Window() override {
+#if !(JUCE_ANDROID || JUCE_IOS)
+    windowStateFile().replaceWithText(getWindowStateAsString());
+#endif
     if (auto xml = dm_.createStateXml()) xml->writeTo(deviceStateFile());
     clearContentComponent();
   }
