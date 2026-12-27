@@ -107,3 +107,17 @@ LICENCE
   Manwel Sampler is free software under the GNU General Public License,
   version 3 or later (LICENSE). It is built on the JUCE framework, used
   under the AGPLv3 (https://juce.com).
+
+## Cleaning scratches, hitches and hiss
+
+Your own recordings: choose **Clean up: hitches and background noise** (the default), then press
+**Make SoundFont again** with each group's SoundFont name. The cleaned SoundFont replaces the old one.
+The original .wav recordings are never changed.
+
+Other files: press **Clean up files...**, choose one or more .sf2 or .wav files (hold Ctrl to choose
+several). A cleaned copy is saved beside each one with "(clean)" in its name; the original stays as it was.
+
+Cleaning from your recordings works best, because the silence before each note tells the cleaner what
+the hiss sounds like, and a hitch can be repaired by putting back the missing part of the wave.
+A finished SoundFont has no silence to learn from and its samples must keep their length, so there
+hitches are smoothed over rather than put back.

@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Cleanup.h"
 
 #include <algorithm>
 #include <cmath>
@@ -397,8 +398,37 @@ bool LiveRig::play(int note, int velocity, double hold, double tailMax, double n
 }
 
 // ------------------------------------------------------------------ the pretend keyboard
+// MS_FAKE_FAULTS=1: the faults a busy computer and a noisy line put in a
+// recording: hiss, mains hum, and one missed piece (a hitch) in each note.
+static void addFaults(juce::AudioBuffer<float>& out, int on, double sr, juce::Random& rnd) {
+  const int n = out.getNumSamples();
+  for (int c = 0; c < out.getNumChannels(); ++c)
+    for (int i = 0; i < n; ++i)
+      out.addSample(c, i, (float)((rnd.nextFloat() - 0.5) * 0.006 + 0.003 * std::sin(2 * juce::MathConstants<double>::pi * 50.0 * i / sr)));
+  // a missed piece: 480 samples gone, the rest arriving early
+  const int sound = n - on;
+  if (sound > (int)(0.5 * sr)) {
+    const int at = on + (int)(0.2 * sr) + rnd.nextInt(juce::jmax(1, (int)(sound * 0.5)));
+    const int gap = 480;
+    juce::AudioBuffer<float> cut(out.getNumChannels(), n - gap);
+    for (int c = 0; c < out.getNumChannels(); ++c) {
+      cut.copyFrom(c, 0, out, c, 0, at);
+      cut.copyFrom(c, at, out, c, at + gap, n - at - gap);
+    }
+    out = cut;
+  }
+}
+
 bool FakeRig::play(int note, int vel, double hold, double, double, juce::AudioBuffer<float>& out, int& on,
                    int& off, const std::function<bool()>& stopping) {
+  const bool faults = juce::SystemStats::getEnvironmentVariable("MS_FAKE_FAULTS", {}).isNotEmpty();
+  const bool ok = playClean(note, vel, hold, out, on, off, stopping);
+  if (ok && faults && kind_ != "drums") addFaults(out, on, sr_, rnd_);
+  return ok;
+}
+
+bool FakeRig::playClean(int note, int vel, double hold, juce::AudioBuffer<float>& out, int& on, int& off,
+                        const std::function<bool()>& stopping) {
   if (stopping()) return false;
   const double lat = 0.012, pre = 0.3;
   const double sr = sr_;
@@ -769,16 +799,31 @@ std::vector<Voice> voicesIn(const juce::File& recordings, const juce::String& ba
 // The part of a take that goes into the SoundFont, loop blended in, raised by
 // 127/velocity because the player scales its sound by velocity.
 bool processTake(const Take& t, bool drums, juce::AudioBuffer<float>& body, double& sr, int& loopS, int& loopE,
-                 double& release) {
+                 double& release, CleanReport* clean = nullptr) {
   juce::AudioBuffer<float> rec;
   if (!readWav(t.file, rec, sr)) return false;
-  const int start = juce::jlimit(0, rec.getNumSamples() - 1, t.a.start);
-  const int end = juce::jlimit(start + 1, rec.getNumSamples(), t.a.end);
+  // hitches and background noise taken out (the recording itself is kept as made)
+  Analysis an = t.a;
+  {
+    CleanReport scratch;
+    int cleanEnd = t.a.end;
+    cleanTake(rec, sr, t.a.start, t.note, drums, cleanMode(), clean != nullptr ? *clean : scratch, cleanEnd);
+    if (cleanEnd != t.a.end && !drums && t.a.looped) {
+      // the repair put back part of a wave: the loop is found again on the repaired note
+      Analysis again = analyse(rec, sr, t.a.start, cleanEnd, t.note);
+      if (!again.silent) { again.release = an.release; an = again; }
+      else an.end = cleanEnd;
+    } else {
+      an.end = cleanEnd;
+    }
+  }
+  const int start = juce::jlimit(0, rec.getNumSamples() - 1, an.start);
+  const int end = juce::jlimit(start + 1, rec.getNumSamples(), an.end);
   const int chs = rec.getNumChannels();
   loopS = loopE = -1;
-  release = t.a.release;
-  if (t.a.looped && !drums) {
-    const int s = t.a.loopStart, e = t.a.loopEnd;
+  release = an.release;
+  if (an.looped && !drums) {
+    const int s = an.loopStart, e = an.loopEnd;
     if (s > 0 && e > s && e + 8 <= end - start + 8 && start + e <= rec.getNumSamples()) {
       const int xf = (int)std::min<double>({0.12 * sr, (double)(e - s) / 3, (double)s});
       body.setSize(chs, e + 8);
@@ -895,10 +940,11 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
     // a drum kit is a real kit in the SoundFont (bank 128), as players expect;
     // voices are numbered from 0 in bank 0
     inst.push_back({v.name, (int)ibag.size(), drums ? 128 : 0, drums ? nextKit++ : nextMelodic++});
+    CleanReport cleaned;
     bool anyLoop = false;
     for (const auto& t : v.takes) {
       juce::AudioBuffer<float> b; double sr; int s, e; double rel;
-      if (!processTake(t, drums, b, sr, s, e, rel)) { log("  could not read " + t.file.getFileName()); continue; }
+      if (!processTake(t, drums, b, sr, s, e, rel, &cleaned)) { log("  could not read " + t.file.getFileName()); continue; }
       anyLoop = anyLoop || s >= 0;
       const size_t i = (size_t)(std::find(notes.begin(), notes.end(), t.note) - notes.begin());
       const size_t j = (size_t)(std::find(vels.begin(), vels.end(), t.vel) - vels.begin());
@@ -961,6 +1007,14 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
                (drums ? "drum kit, " + juce::String((int)notes.size()) + " keys x " + juce::String((int)vels.size()) + " velocities"
                       : juce::String((int)notes.size()) + " notes x " + juce::String((int)vels.size()) + " velocities, " +
                             (stereo ? "stereo" : "mono") + ", " + (anyLoop ? "looped" : "played through")));
+    if (cleanMode() != CleanMode::Off && cleaned.takes > 0) {
+      juce::String c = "    cleaned: ";
+      c << (cleaned.hitches > 0 ? juce::String(cleaned.hitches) + " hitch(es) repaired in " + juce::String(cleaned.notes) + " note(s)"
+                                : juce::String("no hitches found"));
+      if (cleanMode() == CleanMode::All) c << ", background noise " << juce::String(cleaned.noiseCutDb / cleaned.takes, 1) << " dB lower";
+      if (cleaned.longGaps > 0) c << " (" << cleaned.longGaps << " long gap(s): listen to those notes)";
+      report.add(c);
+    }
   }
   const auto smplEnd = o.getPosition();
   if ((smplEnd - smplStart) & 1) o.writeByte(0);

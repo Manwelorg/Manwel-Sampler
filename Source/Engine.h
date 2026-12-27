@@ -112,6 +112,8 @@ public:
             const std::function<bool()>& stopping) override;
 
 private:
+  bool playClean(int note, int velocity, double hold, juce::AudioBuffer<float>& out, int& on, int& off,
+                 const std::function<bool()>& stopping);
   juce::String kind_;
   double sr_;
   juce::Random rnd_{1};

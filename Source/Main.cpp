@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Cleanup.h"
 #include "Engine.h"
 
 namespace {
@@ -58,7 +59,7 @@ public:
     help_.setColour(juce::TextEditor::textColourId, kPale);
     for (auto* c : std::initializer_list<juce::Component*>{&title_, &subtitle_, &help_, &devices_, &nameL_, &name_,
                                                             &bankL_, &bank_, &qualityL_, &quality_, &rangeL_, &low_,
-                                                            &high_, &voiceNoL_, &msb_, &lsb_, &prog_, &channelL_, &channel_, &test_,
+                                                            &high_, &voiceNoL_, &msb_, &lsb_, &prog_, &channelL_, &channel_, &cleanL_, &clean_, &cleanFiles_, &test_,
                                                             &record_, &stop_, &rebuild_, &save_, &open_, &progressBar_,
                                                             &log_})
       addAndMakeVisible(c);
@@ -71,6 +72,24 @@ public:
     label(channelL_, "MIDI channel the keyboard part listens on");
     for (int c = 1; c <= 16; ++c) channel_.addItem("Channel " + juce::String(c) + (c == 1 ? "  (RIGHT 1)" : ""), c);
     channel_.setSelectedId(1);
+    label(cleanL_, "Clean up when the SoundFont is made (hitches, hiss, hum)");
+    clean_.addItem("Clean up: hitches and background noise", 3);
+    clean_.addItem("Clean up: hitches only", 2);
+    clean_.addItem("Clean up: off (as recorded)", 1);
+    {
+      const auto saved = ms::homeFolder().getChildFile("cleanup.txt").loadFileAsString().trim();
+      clean_.setSelectedId(saved == "off" ? 1 : saved == "hitches" ? 2 : 3, juce::dontSendNotification);
+    }
+    auto applyClean = [this] {
+      const int id = clean_.getSelectedId();
+      ms::setCleanMode(id == 1 ? ms::CleanMode::Off : id == 2 ? ms::CleanMode::Hitches : ms::CleanMode::All);
+      ms::homeFolder().getChildFile("cleanup.txt").replaceWithText(id == 1 ? "off" : id == 2 ? "hitches" : "all");
+    };
+    applyClean();
+    clean_.onChange = applyClean;
+    cleanFiles_.setButtonText("Clean up files...");
+    cleanFiles_.setTooltip("Cleaned copies of SoundFonts (.sf2) or .wav files, saved beside them as \"(clean)\"");
+    cleanFiles_.onClick = [this] { chooseFilesToClean(); };
     name_.setText("SX Voice");
     bank_.setText("My SX Voices");
     int id = 1;
@@ -125,9 +144,10 @@ public:
   ~Content() override {
     stopTimer();
     session_.reset();
+    cleaner_.reset();
   }
 
-  int preferredHeight(int width) const { return width < 760 ? 1980 : 1080; }
+  int preferredHeight(int width) const { return width < 760 ? 2050 : 1150; }
 
   void paint(juce::Graphics& g) override { g.fillAll(kBack); }
 
@@ -149,7 +169,7 @@ public:
     }
     r.removeFromTop(12);
     // the choices: two columns on a wide screen, one on a phone
-    auto fields = r.removeFromTop(narrow ? 6 * 64 : 3 * 64);
+    auto fields = r.removeFromTop(narrow ? 7 * 64 : 4 * 64);
     juce::Rectangle<int> colA = fields, colB = fields;
     if (!narrow) {
       colA = fields.removeFromLeft(fields.getWidth() / 2 - 6);
@@ -175,6 +195,10 @@ public:
     high_.setBounds(a.removeFromLeft(100));
     a = row(c2, channelL_);
     channel_.setBounds(a.removeFromLeft(juce::jmin(260, a.getWidth())));
+    a = row(narrow ? colA : colB, cleanL_);
+    clean_.setBounds(a.removeFromLeft(juce::jmin(330, a.getWidth())));
+    a.removeFromLeft(8);
+    cleanFiles_.setBounds(a.removeFromLeft(juce::jmin(160, a.getWidth())));
     a = row(colA, voiceNoL_);
     msb_.setBounds(a.removeFromLeft(80));
     a.removeFromLeft(8);
@@ -257,6 +281,39 @@ private:
     }
   }
 
+  // Files the player chooses, cleaned on a thread of their own: copies beside
+  // them, "(clean)" in the name; the originals are never changed.
+  void chooseFilesToClean() {
+    if (cleaner_ && cleaner_->isThreadRunning()) { addLine("Still cleaning the files chosen before."); return; }
+    chooser_ = std::make_unique<juce::FileChooser>("Choose SoundFonts (.sf2) or .wav files to clean", ms::homeFolder(), "*.sf2;*.wav");
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles |
+                              juce::FileBrowserComponent::canSelectMultipleItems,
+                          [this](const juce::FileChooser& fc) {
+                            juce::Array<juce::File> files;
+                            for (const auto& u : fc.getURLResults())
+                              if (u.isLocalFile()) files.add(u.getLocalFile());
+                            if (files.isEmpty()) return;
+                            addLine("Cleaning " + juce::String(files.size()) + " file(s)...");
+                            const auto mode = ms::cleanMode();
+                            cleaner_ = std::make_unique<CleanThread>(files, mode == ms::CleanMode::Off ? ms::CleanMode::All : mode,
+                                                                     [this](const juce::String& s) { addLine(s); });
+                            cleaner_->startThread();
+                          });
+  }
+
+  struct CleanThread : juce::Thread {
+    CleanThread(juce::Array<juce::File> f, ms::CleanMode m, ms::Log l)
+        : juce::Thread("Manwel Sampler cleaning"), files(std::move(f)), mode(m), log(std::move(l)) {}
+    ~CleanThread() override { stopThread(60000); }
+    void run() override {
+      for (const auto& line : ms::cleanFiles(files, mode)) log(line);
+      log("Cleaning done. Load the \"(clean)\" copies in Manwel Organ in place of the originals.");
+    }
+    juce::Array<juce::File> files;
+    ms::CleanMode mode;
+    ms::Log log;
+  };
+
   void saveAs() {
     const auto f = ms::bankFile(bank_.getText().trim().isEmpty() ? "My SX Voices" : bank_.getText().trim());
     if (!f.existsAsFile()) { addLine("No SoundFont yet: record a voice first, or press Make SoundFont again."); return; }
@@ -318,8 +375,10 @@ private:
   juce::Label title_, subtitle_;
   juce::TextEditor help_;
   juce::AudioDeviceSelectorComponent devices_;
-  juce::Label nameL_, bankL_, qualityL_, rangeL_, voiceNoL_, channelL_;
-  juce::ComboBox channel_;
+  juce::Label nameL_, bankL_, qualityL_, rangeL_, voiceNoL_, channelL_, cleanL_;
+  juce::ComboBox channel_, clean_;
+  juce::TextButton cleanFiles_;
+  std::unique_ptr<juce::Thread> cleaner_;
   juce::TextEditor name_, bank_, low_, high_, msb_, lsb_, prog_;
   juce::ComboBox quality_;
   juce::TextButton test_, record_, stop_, rebuild_, save_, open_;

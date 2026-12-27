@@ -32,7 +32,7 @@ juce_add_gui_app(ManwelSampler
   BLUETOOTH_PERMISSION_ENABLED TRUE
   BLUETOOTH_PERMISSION_TEXT "Manwel Sampler can reach Bluetooth MIDI keyboards."
 )
-target_sources(ManwelSampler PRIVATE Source/Main.cpp Source/Engine.cpp)
+target_sources(ManwelSampler PRIVATE Source/Main.cpp Source/Engine.cpp Source/Cleanup.cpp)
 if(ANDROID)
   set_target_properties(ManwelSampler PROPERTIES OUTPUT_NAME juce_jni)
 endif()
@@ -50,16 +50,16 @@ if(WIN32)
   target_compile_definitions(ManwelSampler PRIVATE JUCE_ASIO=1)
 endif()
 target_link_libraries(ManwelSampler PRIVATE
-  juce::juce_gui_basics juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
+  juce::juce_gui_basics juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_dsp
   juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # The window-less test: a whole session against a pretend keyboard.
 if(NOT ANDROID AND NOT IOS)
   juce_add_console_app(ManwelSamplerTest PRODUCT_NAME "manwel-sampler-test")
-  target_sources(ManwelSamplerTest PRIVATE Source/TestMain.cpp Source/Engine.cpp)
+  target_sources(ManwelSamplerTest PRIVATE Source/TestMain.cpp Source/Engine.cpp Source/Cleanup.cpp)
   target_compile_definitions(ManwelSamplerTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
   target_link_libraries(ManwelSamplerTest PRIVATE
-    juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_formats juce::juce_recommended_config_flags)
+    juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 # Windows: a setup program, and a portable zip.

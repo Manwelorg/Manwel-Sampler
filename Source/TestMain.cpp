@@ -4,6 +4,7 @@
 //   manwel-sampler-test --build [--bank B]
 // MANWEL_SAMPLER_HOME chooses the folder everything is kept in.
 #include "Engine.h"
+#include "Cleanup.h"
 #include <iostream>
 
 int main(int argc, char** argv) {
@@ -15,6 +16,14 @@ int main(int argc, char** argv) {
     return i >= 0 && i + 1 < a.size() ? a[i + 1] : d;
   };
   ms::Log log = [](const juce::String& s) { std::cout << s << std::endl; };
+  const auto clean = juce::SystemStats::getEnvironmentVariable("MANWEL_SAMPLER_CLEANUP", "all");
+  ms::setCleanMode(clean == "off" ? ms::CleanMode::Off : clean == "hitches" ? ms::CleanMode::Hitches : ms::CleanMode::All);
+  if (a.contains("--clean")) {   // --clean file.sf2 [file.wav ...]: cleaned copies
+    juce::Array<juce::File> files;
+    for (int i = a.indexOf("--clean") + 1; i < a.size(); ++i) files.add(juce::File::getCurrentWorkingDirectory().getChildFile(a[i]));
+    for (const auto& line : ms::cleanFiles(files, ms::cleanMode())) std::cout << line << std::endl;
+    return 0;
+  }
   ms::Settings s;
   s.bank = opt("--bank", "My SX Voices");
   if (a.contains("--build")) return ms::buildBank(s.bank, log).existsAsFile() ? 0 : 1;
