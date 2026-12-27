@@ -353,8 +353,15 @@ double LiveRig::levelOfLast(double seconds) const {
   return rmsOf(m.data(), (int)m.size());
 }
 
+int LiveRig::xruns() const {
+  auto* d = dm_.getCurrentAudioDevice();
+  return d != nullptr ? d->getXRunCount() : -1;
+}
+
 bool LiveRig::play(int note, int velocity, double hold, double tailMax, double noise,
                    juce::AudioBuffer<float>& out, int& on, int& off, const std::function<bool()>& stopping) {
+  dropout_ = false;
+  const int xrunsBefore = xruns();
   auto wait = [&](double secs) {
     const auto until = juce::Time::getMillisecondCounterHiRes() + secs * 1000.0;
     while (juce::Time::getMillisecondCounterHiRes() < until) {
@@ -384,6 +391,8 @@ bool LiveRig::play(int note, int velocity, double hold, double tailMax, double n
   }
   if (!wait(0.1)) return false;
   copyOut(start, written_.load(std::memory_order_acquire), out);
+  const int xrunsAfter = xruns();
+  dropout_ = xrunsBefore >= 0 && xrunsAfter > xrunsBefore;
   return true;
 }
 
@@ -640,7 +649,7 @@ bool Session::record() {
   meta->setProperty("kind", drums ? "drums" : "voice");
   meta->setProperty("bank", s_.bank);   // the SoundFont (group) it belongs to
   juce::Array<juce::var> takes;
-  int done = 0;
+  int done = 0, dropoutsTotal = 0;
   const auto t0 = juce::Time::getMillisecondCounterHiRes();
   // the time left, judged from the last notes: later notes can take longer
   // than the first (a longer release), so the pace since the start misleads
@@ -651,10 +660,17 @@ bool Session::record() {
       juce::AudioBuffer<float> rec;
       int on = 0, off = 0;
       Analysis an;
-      for (int attempt = 0; attempt < 2; ++attempt) {
+      for (int attempt = 0, dropouts = 0; attempt < 2 + dropouts; ++attempt) {
         if (!rig_->play(n, v, hold, 8.0, noise, rec, on, off, stopping)) {
           log_("Stopped: this voice was not finished, so it is left out of the SoundFont.");
           return false;
+        }
+        if (rig_->lastHadDropout() && dropouts < 4) {
+          // the computer missed part of the sound: a crackle; record it again
+          ++dropouts;
+          ++dropoutsTotal;
+          log_("  " + noteName(n) + " vel " + juce::String(v) + ": the computer missed part of the sound, recording it again");
+          continue;
         }
         an = analyse(rec, sr, on, off, n);
         if (!an.silent) break;
@@ -695,6 +711,9 @@ bool Session::record() {
   meta->setProperty("takes", takes);
   if (!writeJson(folder.getChildFile("voice.json"), metaVar)) { log_("Could not save voice.json"); return false; }
   log_("Voice recorded: " + s_.name);
+  if (dropoutsTotal > 0)
+    log_("(" + juce::String(dropoutsTotal) + " note(s) were recorded again after the computer missed part of the sound. "
+         "If this happens often, close other programs while recording.)");
   const auto out = buildBank(s_.bank, log_);
   return out.existsAsFile();
 }

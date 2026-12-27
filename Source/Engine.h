@@ -56,6 +56,9 @@ public:
   virtual bool play(int note, int velocity, double hold, double tailMax, double noise,
                     juce::AudioBuffer<float>& out, int& on, int& off,
                     const std::function<bool()>& stopping) = 0;
+  // true when the computer missed part of the sound during the last play (a
+  // dropout: heard as a crackle), so the note should be recorded again
+  virtual bool lastHadDropout() const { return false; }
 };
 
 // The real keyboard: MIDI out, and the recording input of the device manager.
@@ -67,6 +70,7 @@ public:
   double sampleRate() const override { return sr_; }
   juce::String describe() const override;
   juce::String midiWarning() const;   // the MIDI Output looks like an audio interface's
+  bool lastHadDropout() const override { return dropout_; }
   void resetControllers() override;
   void selectVoice(int msb, int lsb, int program) override;
   bool play(int note, int velocity, double hold, double tailMax, double noise,
@@ -91,6 +95,8 @@ private:
   juce::AudioBuffer<float> ring_;
   std::atomic<int64_t> written_{0};
   juce::String deviceName_;
+  bool dropout_ = false;
+  int xruns() const;
 };
 
 // A pretend keyboard for testing: organ, strings, piano or drums.

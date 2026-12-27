@@ -35,6 +35,13 @@ CONNECTING (two ways)
   On a phone: a USB-C to USB-B cable (or a USB-C OTG adapter on the printer
   cable). The Scarlett works the same way through a USB-C adapter.
 
+CRACKLES OR HITCHES IN A RECORDING
+  These come from the computer missing moments of the incoming sound. With
+  the Scarlett, choose "ASIO" as Audio device type and "Focusrite USB ASIO"
+  as the device: its own driver is the steadiest. Close other programs while
+  recording. The sampler also uses a larger audio buffer while recording,
+  and records again any note during which Windows reports a missed moment.
+
 ON THE KEYBOARD
   - Select the voice on RIGHT 1; RIGHT 2, RIGHT 3 and LEFT off. (A voice
     on RIGHT 2 or 3 works too: set the MIDI channel in the app to the

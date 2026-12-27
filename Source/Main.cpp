@@ -227,6 +227,7 @@ private:
   void start(ms::Session::Mode mode) {
     if (session_ && session_->isThreadRunning()) return;
     session_.reset();
+    safeBuffer();
     auto rig = std::make_unique<ms::LiveRig>(dm_, juce::jmax(1, channel_.getSelectedId()));
     juce::String why;
     if (!rig->ready(why)) { addLine(why); return; }
@@ -236,6 +237,24 @@ private:
                                              [this](const juce::String& s) { addLine(s); });
     session_->startThread();
     refresh();
+  }
+
+  // Recording needs no quick response, only an unbroken stream: a larger audio
+  // buffer (about 40 ms) gives the computer room, so busy moments do not cut
+  // holes in the sound (heard as crackles).
+  void safeBuffer() {
+    auto* d = dm_.getCurrentAudioDevice();
+    if (d == nullptr) return;
+    auto setup = dm_.getAudioDeviceSetup();
+    const int target = juce::roundToInt(d->getCurrentSampleRate() * 0.04);
+    int best = setup.bufferSize;
+    for (const int b : d->getAvailableBufferSizes())
+      if (b > best && b <= juce::jmax(target, 512)) best = b;
+    if (best > setup.bufferSize) {
+      setup.bufferSize = best;
+      if (dm_.setAudioDeviceSetup(setup, true).isEmpty())
+        addLine("Audio buffer set to " + juce::String(best) + " samples for unbroken recording.");
+    }
   }
 
   void saveAs() {

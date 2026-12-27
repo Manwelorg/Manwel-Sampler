@@ -42,6 +42,13 @@ target_compile_definitions(ManwelSampler PRIVATE
   JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:ManwelSampler,JUCE_PRODUCT_NAME>"
   JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:ManwelSampler,JUCE_VERSION>"
   JUCE_DISPLAY_SPLASH_SCREEN=0)
+# ASIO on Windows: the audio interface's own driver (Focusrite USB ASIO, for
+# example), steadier for recording than Windows Audio. The ASIO SDK JUCE
+# carries is offered under the GPL version 3 since October 2025; Manwel Sampler
+# is GPL-3.0-or-later and takes that arm. Nothing extra is downloaded.
+if(WIN32)
+  target_compile_definitions(ManwelSampler PRIVATE JUCE_ASIO=1)
+endif()
 target_link_libraries(ManwelSampler PRIVATE
   juce::juce_gui_basics juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats
   juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
