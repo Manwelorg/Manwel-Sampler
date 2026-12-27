@@ -835,7 +835,8 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
   std::vector<Shdr> shdr;
   std::vector<Gen> igen;
   std::vector<int> ibag;   // index into igen
-  struct Inst { juce::String name; int bag; };
+  struct Inst { juce::String name; int bag; int bank = 0, program = 0; };
+  int nextMelodic = 0, nextKit = 0;
   std::vector<Inst> inst;
   juce::StringArray report;
 
@@ -859,7 +860,9 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
     std::set<int> noteSet, velSet;
     for (const auto& t : v.takes) { noteSet.insert(t.note); velSet.insert(t.vel); }
     const std::vector<int> notes(noteSet.begin(), noteSet.end()), vels(velSet.begin(), velSet.end());
-    inst.push_back({v.name, (int)ibag.size()});
+    // a drum kit is a real kit in the SoundFont (bank 128), as players expect;
+    // voices are numbered from 0 in bank 0
+    inst.push_back({v.name, (int)ibag.size(), drums ? 128 : 0, drums ? nextKit++ : nextMelodic++});
     bool anyLoop = false;
     for (const auto& t : v.takes) {
       juce::AudioBuffer<float> b; double sr; int s, e; double rel;
@@ -935,7 +938,7 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
   pd.write("pdta", 4);
   juce::MemoryOutputStream x;
   for (size_t p = 0; p < inst.size(); ++p) {
-    name20(x, inst[p].name); put16(x, (int)p); put16(x, 0); put16(x, (int)p); put32(x, 0); put32(x, 0); put32(x, 0);
+    name20(x, inst[p].name); put16(x, inst[p].program); put16(x, inst[p].bank); put16(x, (int)p); put32(x, 0); put32(x, 0); put32(x, 0);
   }
   name20(x, "EOP"); put16(x, 0); put16(x, 0); put16(x, (int)inst.size()); put32(x, 0); put32(x, 0); put32(x, 0);
   chunk(pd, "phdr", x.getMemoryBlock()); x.reset();
