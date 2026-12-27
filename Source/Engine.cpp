@@ -587,7 +587,20 @@ bool Session::record() {
        juce::String((int)q.velocities.size()) + " velocities), about " + juce::String(juce::roundToInt(total * per / 60.0)) +
        " minutes. Please keep the room quiet.");
 
+  // never record over a voice kept already: a second "SX Voice" becomes "SX Voice 2"
   auto folder = recordingsFolder().getChildFile(safeName(s_.name));
+  if (folder.getChildFile("voice.json").existsAsFile()) {
+    const auto first = s_.name;
+    for (int k = 2;; ++k) {
+      const auto candidate = first + " " + juce::String(k);
+      if (!recordingsFolder().getChildFile(safeName(candidate)).getChildFile("voice.json").existsAsFile()) {
+        s_.name = candidate;
+        break;
+      }
+    }
+    folder = recordingsFolder().getChildFile(safeName(s_.name));
+    log_("A voice named \"" + first + "\" is kept already: this one is saved as \"" + s_.name + "\".");
+  }
   folder.createDirectory();
   folder.getChildFile("voice.json").deleteFile();   // unfinished until the end
   auto* meta = new juce::DynamicObject();
@@ -923,12 +936,26 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
   const auto why = o.getStatus().getErrorMessage();
   stream.reset();   // closed: now it can be renamed
   if (!ok) { log("Could not write the SoundFont: " + why); tmp.deleteFile(); return false; }
-  if (out.existsAsFile() && !out.deleteFile()) {
-    log("Could not replace " + out.getFullPathName() + ": it is open in another program (Manwel Organ?). Close it "
-        "there and press Make SoundFont again.");
+  // Windows may hold a new file for a moment (the antivirus scans it): try
+  // for up to 15 seconds, then copy it instead of renaming it.
+  bool placed = false;
+  for (int attempt = 0; attempt < 60 && !placed; ++attempt) {
+    if (attempt > 0) juce::Thread::sleep(250);
+    if (out.existsAsFile() && !out.deleteFile()) continue;
+    placed = tmp.moveFileTo(out);
+  }
+  if (!placed && !out.existsAsFile() && tmp.copyFileTo(out)) {
+    placed = true;
+    tmp.deleteFile();
+  }
+  if (!placed) {
+    log("Could not save " + out.getFullPathName() + (out.existsAsFile()
+        ? juce::String(": the old one is open in another program (Manwel Organ?). Close it there and press Make "
+                       "SoundFont again.")
+        : ". The finished SoundFont is in " + tmp.getFileName() + " in the same folder: rename it to " +
+              out.getFileName() + ", or press Make SoundFont again."));
     return false;
   }
-  if (!tmp.moveFileTo(out)) { log("Could not save " + out.getFullPathName()); return false; }
   log("SoundFont made: " + out.getFullPathName() + "  (" + juce::String(out.getSize() / 1.0e6, 1) + " MB)");
   for (const auto& r : report) log(r);
   return true;
