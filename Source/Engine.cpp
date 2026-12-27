@@ -517,23 +517,37 @@ static double dB(double v) { return 20.0 * std::log10(juce::jmax(v, 1e-9)); }
 bool Session::levelCheck(double& noise) {
   log_("Playing test notes, loud, low and high...");
   auto stopping = [this] { return threadShouldExit(); };
-  double worst = 0, quiet = 1, latency = 0;
-  bool any = false;
+  double worst = 0, latency = 0;
+  juce::StringArray heard, silent;
   for (const int n : {s_.low, (s_.low + s_.high) / 2, s_.high}) {
     juce::AudioBuffer<float> rec;
     int on = 0, off = 0;
     if (!rig_->play(n, 127, 1.5, 4.0, 0.0, rec, on, off, stopping)) { log_("Stopped."); return false; }
     const auto a = analyse(rec, rig_->sampleRate(), on, off, n);
-    if (a.silent) { quiet = 0; continue; }
-    any = true;
+    if (a.silent) {
+      silent.add(noteName(n));
+      log_("  " + noteName(n) + ": nothing came in (input level " + juce::String(dB(a.peak), 1) + " dB, hiss " +
+           juce::String(dB(a.noise), 1) + " dB)");
+      continue;
+    }
+    heard.add(noteName(n));
+    log_("  " + noteName(n) + ": peak " + juce::String(dB(a.peak), 1) + " dB");
     worst = juce::jmax(worst, a.peak);
-    quiet = juce::jmin(quiet, a.peak);
     latency = a.latencyMs;
     noise = a.noise;
   }
-  if (!any || quiet == 0) {
-    log_("Nothing came in. Check that RIGHT 1 is on, that MIDI channel 1 plays it, and that the "
-         "recording input is the one the keyboard comes in on.");
+  if (heard.isEmpty()) {
+    log_("Nothing came in on any test note. Check that the part (RIGHT 1) is on, that the MIDI channel " +
+         juce::String("chosen below plays it, and that the recording input is the one the keyboard comes in on. "
+                      "If you hear the notes on the keyboard but this still says nothing came in, the sound is not "
+                      "reaching this program: in Windows Settings > Privacy > Microphone, allow desktop apps to use "
+                      "the microphone, and close other programs using the Scarlett."));
+    return false;
+  }
+  if (!silent.isEmpty()) {
+    log_("The voice made no sound on " + silent.joinIntoString(" and ") + ", but did on " +
+         heard.joinIntoString(" and ") + ": it does not reach that far (its range, or an octave setting). Set the "
+         "lowest and highest notes to where it sounds, then test again.");
     return false;
   }
   if (worst > 0.8) {
