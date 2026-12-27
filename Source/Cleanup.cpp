@@ -471,7 +471,7 @@ bool findChunk(const juce::MemoryBlock& f, const char* list, const char* tag, si
   return false;
 }
 
-juce::String cleanSoundFont(const juce::File& in, CleanMode mode) {
+juce::String cleanSoundFont(const juce::File& in, const juce::File& out, CleanMode mode) {
   juce::MemoryBlock data;
   if (!in.loadFileAsData(data)) return in.getFileName() + ": could not be read";
   size_t smplAt = 0, smplSize = 0, shdrAt = 0, shdrSize = 0, sm24At = 0, sm24Size = 0;
@@ -515,7 +515,7 @@ juce::String cleanSoundFont(const juce::File& in, CleanMode mode) {
       }
     }
   }
-  const auto out = in.getSiblingFile(in.getFileNameWithoutExtension() + " (clean).sf2");
+  out.getParentDirectory().createDirectory();
   if (!out.replaceWithData(data.getData(), data.getSize())) return in.getFileName() + ": the cleaned copy could not be saved";
   juce::String r = out.getFileName() + ": " + juce::String(rep.takes) + " samples, " +
                    (rep.hitches > 0 ? juce::String(rep.hitches) + " hitch(es) repaired" : juce::String("no hitches found"));
@@ -526,7 +526,7 @@ juce::String cleanSoundFont(const juce::File& in, CleanMode mode) {
   return r;
 }
 
-juce::String cleanWav(const juce::File& in, CleanMode mode) {
+juce::String cleanWav(const juce::File& in, const juce::File& out, CleanMode mode) {
   juce::WavAudioFormat wav;
   std::unique_ptr<juce::AudioFormatReader> rd(wav.createReaderFor(new juce::FileInputStream(in), true));
   if (!rd) return in.getFileName() + ": could not be read as a .wav";
@@ -554,7 +554,7 @@ juce::String cleanWav(const juce::File& in, CleanMode mode) {
   CleanReport rep;
   int end = b.getNumSamples();
   cleanTake(b, sr, start, note, false, mode, rep, end, true);
-  const auto out = in.getSiblingFile(in.getFileNameWithoutExtension() + " (clean).wav");
+  out.getParentDirectory().createDirectory();
   out.deleteFile();
   auto* os = new juce::FileOutputStream(out);
   std::unique_ptr<juce::AudioFormatWriter> w(wav.createWriterFor(os, sr, (unsigned)b.getNumChannels(), bits > 24 ? 24 : bits, {}, 0));
@@ -566,17 +566,28 @@ juce::String cleanWav(const juce::File& in, CleanMode mode) {
 
 }  // namespace
 
+juce::String cleanFile(const juce::File& in, const juce::File& out, CleanMode mode) {
+  if (mode == CleanMode::Off) mode = CleanMode::All;
+  if (in.hasFileExtension("sf2")) return cleanSoundFont(in, out, mode);
+  if (in.hasFileExtension("wav")) return cleanWav(in, out, mode);
+  return in.getFileName() + ": not a .sf2 or .wav file";
+}
+
+juce::File cleanCopyOf(const juce::File& in) {
+  return in.getSiblingFile(in.getFileNameWithoutExtension() + " (clean)" + in.getFileExtension());
+}
+
 juce::StringArray cleanFiles(const juce::Array<juce::File>& files, CleanMode mode) {
   juce::StringArray out;
   if (mode == CleanMode::Off) mode = CleanMode::All;
   for (const auto& f : files) {
     if (f.isDirectory()) {
       for (const auto& w : f.findChildFiles(juce::File::findFiles, false, "*.wav"))
-        if (!w.getFileNameWithoutExtension().endsWith("(clean)")) out.add(cleanWav(w, mode));
+        if (!w.getFileNameWithoutExtension().endsWith("(clean)")) out.add(cleanWav(w, cleanCopyOf(w), mode));
     } else if (f.hasFileExtension("sf2")) {
-      out.add(cleanSoundFont(f, mode));
+      out.add(cleanSoundFont(f, cleanCopyOf(f), mode));
     } else if (f.hasFileExtension("wav")) {
-      out.add(cleanWav(f, mode));
+      out.add(cleanWav(f, cleanCopyOf(f), mode));
     } else {
       out.add(f.getFileName() + ": not a .sf2 or .wav file");
     }

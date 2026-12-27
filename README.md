@@ -108,6 +108,19 @@ LICENCE
   version 3 or later (LICENSE). It is built on the JUCE framework, used
   under the AGPLv3 (https://juce.com).
 
+## Manwel Cleaner (cleans sounds already recorded)
+
+Installed together with Manwel Sampler, with its own desktop icon **Manwel Cleaner**
+(or download manwel-cleaner-windows.zip alone and run "Manwel Cleaner.exe").
+
+1. **Clean all my voices**: every SoundFont group you recorded with Manwel Sampler is made again from the
+   original recordings, cleaned, as "<group> (clean).sf2" in Documents\Manwel Sampler. Load those in Manwel Organ.
+2. **Any other files**: drag .wav or .sf2 files, or whole folders, onto the window (or use Add files... /
+   Add a folder...), then press **Clean these files**. A file gets a "(clean)" copy beside it; a folder gets a
+   new folder "<name> - cleaned" beside it with the same layout.
+
+Nothing you recorded is changed or deleted.
+
 ## Cleaning scratches, hitches and hiss
 
 Your own recordings: choose **Clean up: hitches and background noise** (the default), then press

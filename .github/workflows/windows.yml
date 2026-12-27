@@ -27,7 +27,7 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build --target ManwelSampler
+        run: cmake --build build --target ManwelSampler ManwelCleaner
       - name: Setup program and portable zip
         shell: pwsh
         run: |
@@ -44,9 +44,15 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter "Manwel Sampler.exe" | Select-Object -First 1
           New-Item -ItemType Directory -Force "portable/Manwel Sampler" | Out-Null
           Copy-Item $exe.FullName "portable/Manwel Sampler/"
+          $cl = Get-ChildItem -Recurse build -Filter "Manwel Cleaner.exe" | Select-Object -First 1
+          Copy-Item $cl.FullName "portable/Manwel Sampler/"
           Copy-Item README.md "portable/Manwel Sampler/README.txt"
           Copy-Item LICENSE "portable/Manwel Sampler/LICENSE.txt"
           Compress-Archive -Path "portable/Manwel Sampler" -DestinationPath dist/manwel-sampler-windows-portable.zip
+          New-Item -ItemType Directory -Force "cleaner/Manwel Cleaner" | Out-Null
+          Copy-Item $cl.FullName "cleaner/Manwel Cleaner/"
+          Copy-Item LICENSE "cleaner/Manwel Cleaner/LICENSE.txt"
+          Compress-Archive -Path "cleaner/Manwel Cleaner" -DestinationPath dist/manwel-cleaner-windows.zip
           Get-ChildItem dist | Format-Table Name, Length
       - name: Publish on the Releases page
         uses: softprops/action-gh-release@v2
@@ -56,6 +62,7 @@ jobs:
           make_latest: true
           body: |
             Manwel Sampler: records your own keyboard's voices into a SoundFont (.sf2).
+            Manwel Cleaner (installed with it, its own desktop icon): takes scratches, hitches and hiss out of sounds already recorded.
             Windows: manwel-sampler-windows-setup.exe installs it; the portable zip runs from any folder.
             Android: manwel-sampler-android.apk.
           files: dist/*

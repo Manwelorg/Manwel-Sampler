@@ -31,6 +31,10 @@ void cleanTake(juce::AudioBuffer<float>& rec, double sr, int start, int note, bo
 // Writes "<name> (clean).<ext>" beside each and returns what it did, a line
 // per file.
 juce::StringArray cleanFiles(const juce::Array<juce::File>& files, CleanMode mode);
+// One file (.sf2 or .wav) cleaned into `out`; a line saying what was done.
+juce::String cleanFile(const juce::File& in, const juce::File& out, CleanMode mode);
+// "name (clean).ext" beside the file.
+juce::File cleanCopyOf(const juce::File& in);
 
 // The hitches found in a recording, as [from, to) sample spans (for tests).
 std::vector<std::pair<int, int>> findHitches(const juce::AudioBuffer<float>& rec, double sr, int start, bool drums,
