@@ -519,7 +519,17 @@ bool Session::levelCheck(double& noise) {
   auto stopping = [this] { return threadShouldExit(); };
   double worst = 0, latency = 0;
   juce::StringArray heard, silent;
-  for (const int n : {s_.low, (s_.low + s_.high) / 2, s_.high}) {
+  // a drum kit is tested on its kick, snare and hi-hat: the ends of its range
+  // are often keys with no sound at all
+  std::vector<int> tests = {s_.low, (s_.low + s_.high) / 2, s_.high};
+  if (s_.quality == "drums") {
+    tests.clear();
+    for (const int k : {36, 38, 42})
+      if (k >= s_.low && k <= s_.high) tests.push_back(k);
+    if (tests.empty()) tests.push_back((s_.low + s_.high) / 2);
+    log_("Drum kit: testing on kick (C1), snare (D1) and hi-hat (F#1).");
+  }
+  for (const int n : tests) {
     juce::AudioBuffer<float> rec;
     int on = 0, off = 0;
     if (!rig_->play(n, 127, 1.5, 4.0, 0.0, rec, on, off, stopping)) { log_("Stopped."); return false; }
@@ -544,7 +554,10 @@ bool Session::levelCheck(double& noise) {
                       "the microphone, and close other programs using the Scarlett."));
     return false;
   }
-  if (!silent.isEmpty()) {
+  if (!silent.isEmpty() && s_.quality == "drums") {
+    log_("The kit made no sound on " + silent.joinIntoString(" and ") + " (fine for some kits): the level is "
+         "judged on " + heard.joinIntoString(" and ") + ".");
+  } else if (!silent.isEmpty()) {
     log_("The voice made no sound on " + silent.joinIntoString(" and ") + ", but did on " +
          heard.joinIntoString(" and ") + ": it does not reach that far (its range, or an octave setting). Set the "
          "lowest and highest notes to where it sounds, then test again.");
