@@ -63,8 +63,8 @@ public:
                                                             &log_})
       addAndMakeVisible(c);
     devices_.setItemHeight(30);
-    label(nameL_, "Voice name (as Manwel Organ will list it)");
-    label(bankL_, "SoundFont name");
+    label(nameL_, "Voice name: the single sound (as Manwel Organ will list it)");
+    label(bankL_, "SoundFont name: the group (file) this voice goes into");
     label(qualityL_, "Quality");
     label(rangeL_, "Lowest and highest note (middle C is C3)");
     label(voiceNoL_, "Voice number, optional (bank MSB, LSB, program)");

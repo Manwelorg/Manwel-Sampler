@@ -611,6 +611,7 @@ bool Session::record() {
   meta->setProperty("sample_rate", sr);
   meta->setProperty("hold", hold);
   meta->setProperty("kind", drums ? "drums" : "voice");
+  meta->setProperty("bank", s_.bank);   // the SoundFont (group) it belongs to
   juce::Array<juce::var> takes;
   int done = 0;
   const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -673,13 +674,23 @@ struct Voice {
   std::vector<Take> takes;
 };
 
-std::vector<Voice> voicesIn(const juce::File& recordings) {
+// The voices of one SoundFont: those recorded under its name. A voice kept
+// from before SoundFonts had their own voices (no "bank" in its voice.json)
+// joins the first SoundFont made after it, and is marked as that one's.
+std::vector<Voice> voicesIn(const juce::File& recordings, const juce::String& bank) {
   std::vector<Voice> out;
   for (const auto& d : recordings.findChildFiles(juce::File::findDirectories, false)) {
     const auto j = d.getChildFile("voice.json");
     if (!j.existsAsFile()) continue;
-    const auto v = juce::JSON::parse(j);
+    auto v = juce::JSON::parse(j);
     if (!v.isObject()) continue;
+    const auto own = v.getProperty("bank", juce::var()).toString();
+    if (own.isNotEmpty() && !own.equalsIgnoreCase(bank)) continue;
+    if (own.isEmpty() && bank.isNotEmpty())
+      if (auto* o = v.getDynamicObject()) {
+        o->setProperty("bank", bank);
+        writeJson(j, v);
+      }
     Voice voice;
     voice.name = v.getProperty("name", d.getFileName()).toString();
     voice.kind = v.getProperty("kind", "voice").toString();
@@ -767,8 +778,8 @@ struct Gen {
 }  // namespace
 
 bool writeBank(const juce::File& recordings, const juce::String& bank, const juce::File& out, const Log& log) {
-  const auto voices = voicesIn(recordings);
-  if (voices.empty()) { log("No recordings yet."); return false; }
+  const auto voices = voicesIn(recordings, bank);
+  if (voices.empty()) { log("No voices recorded under the SoundFont name \"" + bank + "\" yet."); return false; }
   auto tmp = out.getSiblingFile(out.getFileName() + ".part");
   tmp.deleteFile();
   // a stream of its own, closed before the file is renamed: Windows will not
