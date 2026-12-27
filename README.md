@@ -36,7 +36,9 @@ CONNECTING (two ways)
   cable). The Scarlett works the same way through a USB-C adapter.
 
 ON THE KEYBOARD
-  - Select the voice on RIGHT 1; RIGHT 2, RIGHT 3 and LEFT off.
+  - Select the voice on RIGHT 1; RIGHT 2, RIGHT 3 and LEFT off. (A voice
+    on RIGHT 2 or 3 works too: set the MIDI channel in the app to the
+    channel that part receives on, in the keyboard's MIDI Receive page.)
   - Style stopped, ACMP off, sustain pedal up, reverb down or off.
   - MIDI channel 1 plays RIGHT 1: choose the "Keyboard" MIDI template, or
     set Receive channel 1 to Right1 (names vary a little between models).

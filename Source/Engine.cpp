@@ -288,7 +288,7 @@ juce::String LiveRig::midiWarning() const {
 }
 
 juce::String LiveRig::describe() const {
-  return (midi_ ? midi_->getName() : juce::String("no MIDI")) + ", recording from " + deviceName_ + " at " +
+  return (midi_ ? midi_->getName() : juce::String("no MIDI")) + " channel " + juce::String(ch_) + ", recording from " + deviceName_ + " at " +
          juce::String((int)sr_) + " Hz, " + (channels_ == 2 ? "stereo" : "mono");
 }
 

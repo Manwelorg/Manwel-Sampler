@@ -23,7 +23,8 @@ public:
 
 const char* kSetupText =
     "BEFORE RECORDING, ON THE KEYBOARD\n"
-    "- Select the voice on RIGHT 1. Turn RIGHT 2, RIGHT 3 and LEFT off.\n"
+    "- Select the voice on RIGHT 1 (or on RIGHT 2 or 3, with the MIDI channel below set to the channel that part "
+    "receives on). Turn the other parts off.\n"
     "- Stop the style, ACMP off, sustain pedal up.\n"
     "- Reverb down or off (Manwel Organ adds its own room).\n"
     "- Make MIDI channel 1 play RIGHT 1: choose the \"Keyboard\" MIDI template, or set Receive channel 1 to "
@@ -57,7 +58,7 @@ public:
     help_.setColour(juce::TextEditor::textColourId, kPale);
     for (auto* c : std::initializer_list<juce::Component*>{&title_, &subtitle_, &help_, &devices_, &nameL_, &name_,
                                                             &bankL_, &bank_, &qualityL_, &quality_, &rangeL_, &low_,
-                                                            &high_, &voiceNoL_, &msb_, &lsb_, &prog_, &test_,
+                                                            &high_, &voiceNoL_, &msb_, &lsb_, &prog_, &channelL_, &channel_, &test_,
                                                             &record_, &stop_, &rebuild_, &save_, &open_, &progressBar_,
                                                             &log_})
       addAndMakeVisible(c);
@@ -67,6 +68,9 @@ public:
     label(qualityL_, "Quality");
     label(rangeL_, "Lowest and highest note (middle C is C3)");
     label(voiceNoL_, "Voice number, optional (bank MSB, LSB, program)");
+    label(channelL_, "MIDI channel the keyboard part listens on");
+    for (int c = 1; c <= 16; ++c) channel_.addItem("Channel " + juce::String(c) + (c == 1 ? "  (RIGHT 1)" : ""), c);
+    channel_.setSelectedId(1);
     name_.setText("SX Voice");
     bank_.setText("My SX Voices");
     int id = 1;
@@ -123,7 +127,7 @@ public:
     session_.reset();
   }
 
-  int preferredHeight(int width) const { return width < 760 ? 1900 : 1080; }
+  int preferredHeight(int width) const { return width < 760 ? 1980 : 1080; }
 
   void paint(juce::Graphics& g) override { g.fillAll(kBack); }
 
@@ -145,7 +149,7 @@ public:
     }
     r.removeFromTop(12);
     // the choices: two columns on a wide screen, one on a phone
-    auto fields = r.removeFromTop(narrow ? 5 * 64 : 3 * 64);
+    auto fields = r.removeFromTop(narrow ? 6 * 64 : 3 * 64);
     juce::Rectangle<int> colA = fields, colB = fields;
     if (!narrow) {
       colA = fields.removeFromLeft(fields.getWidth() / 2 - 6);
@@ -169,7 +173,9 @@ public:
     low_.setBounds(a.removeFromLeft(100));
     a.removeFromLeft(10);
     high_.setBounds(a.removeFromLeft(100));
-    a = row(narrow ? colA : colA, voiceNoL_);
+    a = row(c2, channelL_);
+    channel_.setBounds(a.removeFromLeft(juce::jmin(260, a.getWidth())));
+    a = row(colA, voiceNoL_);
     msb_.setBounds(a.removeFromLeft(80));
     a.removeFromLeft(8);
     lsb_.setBounds(a.removeFromLeft(80));
@@ -221,7 +227,7 @@ private:
   void start(ms::Session::Mode mode) {
     if (session_ && session_->isThreadRunning()) return;
     session_.reset();
-    auto rig = std::make_unique<ms::LiveRig>(dm_, 1);
+    auto rig = std::make_unique<ms::LiveRig>(dm_, juce::jmax(1, channel_.getSelectedId()));
     juce::String why;
     if (!rig->ready(why)) { addLine(why); return; }
     addLine(juce::String(mode == ms::Session::Mode::Record ? "Recording: " : "Testing: ") + rig->describe());
@@ -266,7 +272,7 @@ private:
     rebuild_.setEnabled(!busy);
     save_.setEnabled(!busy);
     stop_.setEnabled(busy);
-    for (auto* c : std::initializer_list<juce::Component*>{&name_, &bank_, &quality_, &low_, &high_, &msb_, &lsb_, &prog_, &devices_})
+    for (auto* c : std::initializer_list<juce::Component*>{&name_, &bank_, &quality_, &low_, &high_, &msb_, &lsb_, &prog_, &channel_, &devices_})
       c->setEnabled(!busy);
   }
 
@@ -293,7 +299,8 @@ private:
   juce::Label title_, subtitle_;
   juce::TextEditor help_;
   juce::AudioDeviceSelectorComponent devices_;
-  juce::Label nameL_, bankL_, qualityL_, rangeL_, voiceNoL_;
+  juce::Label nameL_, bankL_, qualityL_, rangeL_, voiceNoL_, channelL_;
+  juce::ComboBox channel_;
   juce::TextEditor name_, bank_, low_, high_, msb_, lsb_, prog_;
   juce::ComboBox quality_;
   juce::TextButton test_, record_, stop_, rebuild_, save_, open_;
