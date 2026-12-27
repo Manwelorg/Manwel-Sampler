@@ -753,7 +753,10 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
   if (voices.empty()) { log("No recordings yet."); return false; }
   auto tmp = out.getSiblingFile(out.getFileName() + ".part");
   tmp.deleteFile();
-  juce::FileOutputStream o(tmp);
+  // a stream of its own, closed before the file is renamed: Windows will not
+  // rename a file that is still open
+  auto stream = std::make_unique<juce::FileOutputStream>(tmp);
+  auto& o = *stream;
   if (!o.openedOk()) { log("Could not write " + out.getFullPathName()); return false; }
   o.write("RIFF", 4); put32(o, 0); o.write("sfbk", 4);
   {
@@ -912,8 +915,14 @@ bool writeBank(const juce::File& recordings, const juce::String& bank, const juc
   o.setPosition(smplStart - 4); put32(o, (uint32_t)(smplEnd - smplStart));
   o.flush();
   const bool ok = o.getStatus().wasOk();
-  if (!ok) { log("Could not write the SoundFont: " + o.getStatus().getErrorMessage()); tmp.deleteFile(); return false; }
-  out.deleteFile();
+  const auto why = o.getStatus().getErrorMessage();
+  stream.reset();   // closed: now it can be renamed
+  if (!ok) { log("Could not write the SoundFont: " + why); tmp.deleteFile(); return false; }
+  if (out.existsAsFile() && !out.deleteFile()) {
+    log("Could not replace " + out.getFullPathName() + ": it is open in another program (Manwel Organ?). Close it "
+        "there and press Make SoundFont again.");
+    return false;
+  }
   if (!tmp.moveFileTo(out)) { log("Could not save " + out.getFullPathName()); return false; }
   log("SoundFont made: " + out.getFullPathName() + "  (" + juce::String(out.getSize() / 1.0e6, 1) + " MB)");
   for (const auto& r : report) log(r);
