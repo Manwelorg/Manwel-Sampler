@@ -642,6 +642,10 @@ bool Session::record() {
   juce::Array<juce::var> takes;
   int done = 0;
   const auto t0 = juce::Time::getMillisecondCounterHiRes();
+  // the time left, judged from the last notes: later notes can take longer
+  // than the first (a longer release), so the pace since the start misleads
+  std::vector<double> recent;   // seconds each of the last notes took
+  double last = t0;
   for (const int n : notes) {
     for (const int v : q.velocities) {
       juce::AudioBuffer<float> rec;
@@ -673,10 +677,19 @@ bool Session::record() {
       t->setProperty("file", fn);
       t->setProperty("analysis", an.toVar());
       takes.add(juce::var(t));
-      const double left = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0 / done * (total - done);
+      const double now = juce::Time::getMillisecondCounterHiRes();
+      recent.push_back((now - last) / 1000.0);
+      last = now;
+      if (recent.size() > 6) recent.erase(recent.begin());
+      double pace = 0;
+      for (const double r : recent) pace += r;
+      pace /= (double)recent.size();
+      const double overall = (now - t0) / 1000.0 / done;
+      const double left = juce::jmax(pace, overall) * (total - done);
       log_("  " + juce::String(done) + "/" + juce::String(total) + "  " + noteName(n) + " vel " + juce::String(v) +
-           "  peak " + juce::String(dB(an.peak), 1) + " dB  " + (an.looped ? "loop" : "one-shot") + "  ~" +
-           juce::String(juce::roundToInt(left / 60.0)) + " min left");
+           "  peak " + juce::String(dB(an.peak), 1) + " dB  " + (an.looped ? "loop" : "one-shot") + "  " +
+           (left < 90 ? juce::String(juce::roundToInt(left)) + " s left"
+                      : "~" + juce::String(juce::roundToInt(left / 60.0)) + " min left"));
     }
   }
   meta->setProperty("takes", takes);
