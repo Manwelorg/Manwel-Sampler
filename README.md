@@ -23,12 +23,14 @@ CONNECTING (two ways)
   Always: the USB (printer) cable from the keyboard's USB TO HOST port. It
   carries the notes. In the app, choose the keyboard as the MIDI Output.
 
-  1. Without a sound card: the sound comes back over the same USB cable,
-     on models that can do it (switch on "USB Audio Interface" in the
-     keyboard's settings if it is there). Choose the keyboard as the Input.
-  2. With a Focusrite Scarlett (or any audio interface): the keyboard's
+  1. With a Focusrite Scarlett (or any audio interface): the keyboard's
      OUTPUT L and R into inputs 1 and 2, set to LINE. Choose the Scarlett
      as the Input and tick both channels. One cable into input 1: mono.
+     This is the way for every PSR-SX, the SX920 included: their USB port
+     carries notes only, no sound.
+  2. Without a sound card, only on keyboards whose USB port also carries
+     sound (the DGX-670, for example): switch on "USB Audio Interface" in
+     the keyboard's settings and choose the keyboard as the Input.
 
   On a phone: a USB-C to USB-B cable (or a USB-C OTG adapter on the printer
   cable). The Scarlett works the same way through a USB-C adapter.

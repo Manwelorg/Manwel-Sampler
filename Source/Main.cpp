@@ -32,10 +32,11 @@ const char* kSetupText =
     "CONNECTING (two ways)\n"
     "Always: the USB (printer) cable from the keyboard's USB TO HOST port. It carries the notes. Choose the "
     "keyboard as the MIDI output below.\n"
-    "1. Without a sound card: the sound comes back over the same USB cable, on models that can do it (switch on "
-    "\"USB Audio Interface\" in the keyboard's settings if it is there). Choose the keyboard as the input device.\n"
-    "2. With the Scarlett: the keyboard's OUTPUT L and R into Scarlett inputs 1 and 2 (set to LINE). Choose the "
-    "Scarlett as the input device. One cable into input 1 gives mono.\n"
+    "1. With the Scarlett (every PSR-SX, the SX920 included: their USB carries notes only): the keyboard's OUTPUT L "
+    "and R into Scarlett inputs 1 and 2 (set to LINE). Choose the Scarlett as the input device. One cable into "
+    "input 1 gives mono.\n"
+    "2. Without a sound card, only on keyboards whose USB also carries sound (DGX-670, for example): switch on "
+    "\"USB Audio Interface\" in the keyboard's settings and choose the keyboard as the input device.\n"
     "On a phone: a USB-C to USB-B cable (or an OTG adapter on the printer cable); the Scarlett works the same "
     "way through a USB-C adapter.";
 
