@@ -368,14 +368,19 @@ bool LiveRig::play(int note, int velocity, double hold, double tailMax, double n
   on = (int)(written_.load(std::memory_order_acquire) - start);
   send(juce::MidiMessage::noteOn(ch_, note, (juce::uint8)velocity));
   const bool held = wait(hold);
+  const double heldLevel = levelOfLast(0.1);   // how loud the note was as the key came up
   off = (int)(written_.load(std::memory_order_acquire) - start);
   send(juce::MidiMessage::noteOff(ch_, note));
   if (!held) return false;
+  // The release is kept until it is 60 dB below the held note, which the ear
+  // hears as silence, or until it reaches the input's own hiss, whichever comes
+  // first. Waiting for the hiss alone can take seconds a note for nothing.
+  const double quietEnough = juce::jmax(noise * 2.0, heldLevel * 1.0e-3, 1e-5);
   const auto t0 = juce::Time::getMillisecondCounterHiRes();
-  if (!wait(0.3)) return false;
+  if (!wait(0.25)) return false;
   while (juce::Time::getMillisecondCounterHiRes() - t0 < tailMax * 1000.0) {
-    if (levelOfLast(0.1) < juce::jmax(noise * 2.0, 1e-5)) break;
-    if (!wait(0.1)) return false;
+    if (levelOfLast(0.05) < quietEnough) break;
+    if (!wait(0.05)) return false;
   }
   if (!wait(0.1)) return false;
   copyOut(start, written_.load(std::memory_order_acquire), out);
