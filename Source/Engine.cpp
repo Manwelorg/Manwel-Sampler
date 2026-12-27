@@ -250,7 +250,9 @@ LiveRig::LiveRig(juce::AudioDeviceManager& dm, int midiChannel) : dm_(dm), ch_(j
   midi_ = dm_.getDefaultMidiOutput();
   if (auto* d = dm_.getCurrentAudioDevice()) {
     sr_ = d->getCurrentSampleRate();
-    deviceName_ = d->getName();
+    // the input's own name (WASAPI names the device after its output)
+    deviceName_ = dm_.getAudioDeviceSetup().inputDeviceName;
+    if (deviceName_.isEmpty()) deviceName_ = d->getName();
     channels_ = juce::jlimit(1, 2, d->getActiveInputChannels().countNumberOfSetBits());
   }
   ring_.setSize(channels_, (int)(sr_ * 90.0));
@@ -272,6 +274,17 @@ bool LiveRig::ready(juce::String& why) const {
   }
   if (midi_ == nullptr) { why = "No MIDI output chosen: choose the keyboard as the MIDI output."; return false; }
   return true;
+}
+
+juce::String LiveRig::midiWarning() const {
+  if (midi_ == nullptr) return {};
+  const auto n = midi_->getName().toLowerCase();
+  for (const char* w : {"focusrite", "scarlett", "behringer", "umc", "m-audio", "audient", "presonus", "steinberg", "motu"})
+    if (n.contains(w))
+      return "Note: the MIDI Output is \"" + midi_->getName() + "\", your audio interface's MIDI socket. The notes go "
+             "out of its MIDI OUT socket, not to the keyboard. Choose the keyboard instead (connected to the PC by its "
+             "own USB cable), unless a MIDI cable runs from that socket to the keyboard's MIDI IN.";
+  return {};
 }
 
 juce::String LiveRig::describe() const {

@@ -66,6 +66,7 @@ public:
   bool ready(juce::String& why) const;
   double sampleRate() const override { return sr_; }
   juce::String describe() const override;
+  juce::String midiWarning() const;   // the MIDI Output looks like an audio interface's
   void resetControllers() override;
   void selectVoice(int msb, int lsb, int program) override;
   bool play(int note, int velocity, double hold, double tailMax, double noise,

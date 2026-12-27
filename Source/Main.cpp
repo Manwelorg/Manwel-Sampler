@@ -225,6 +225,7 @@ private:
     juce::String why;
     if (!rig->ready(why)) { addLine(why); return; }
     addLine(juce::String(mode == ms::Session::Mode::Record ? "Recording: " : "Testing: ") + rig->describe());
+    if (const auto w = rig->midiWarning(); w.isNotEmpty()) addLine(w);
     session_ = std::make_unique<ms::Session>(std::move(rig), settings(), mode,
                                              [this](const juce::String& s) { addLine(s); });
     session_->startThread();
